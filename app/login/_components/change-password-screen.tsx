@@ -74,6 +74,7 @@ export function ChangePasswordScreen({ user, gracePeriodMsg, onSuccess, onLogout
         </Label>
         <SecretInput
           id="cp-new-password"
+          data-testid="change-password-new-password"
           revealable
           value={newPassword}
           onChange={(e) => setNewPassword(e.target.value)}
@@ -91,6 +92,7 @@ export function ChangePasswordScreen({ user, gracePeriodMsg, onSuccess, onLogout
         </Label>
         <SecretInput
           id="cp-confirm-password"
+          data-testid="change-password-confirm-password"
           revealable
           value={confirmPassword}
           onChange={(e) => setConfirmPassword(e.target.value)}
@@ -115,6 +117,7 @@ export function ChangePasswordScreen({ user, gracePeriodMsg, onSuccess, onLogout
         </button>
         <Button
           type="submit"
+          data-testid="change-password-submit"
           disabled={loading || !newPassword || !confirmPassword}
           className="bg-gray-200 dark:bg-gray-700 hover:bg-gray-300 dark:hover:bg-gray-600 text-gray-800 dark:text-gray-200 border border-border px-5"
         >

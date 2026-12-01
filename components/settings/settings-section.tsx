@@ -13,6 +13,7 @@ import { ChevronDown } from "lucide-react";
 import { useSessionState } from "@/lib/hooks/use-session-state";
 import { useCompactMode, type ViewDensity } from "@/lib/hooks/use-compact-mode";
 import { HoverTooltip } from "@/components/hover-tooltip";
+import { InfoTooltip } from "@/components/info-tooltip";
 
 /** Context that lets SettingsSection inject a label width for all child FieldRows. */
 const LabelWidthContext = createContext("w-[220px]");
@@ -252,6 +253,23 @@ export function FieldRow({
 }
 
 /**
+ * LabelWithInfo — a field label with an info icon between the text and its colon,
+ * "Label (i):", for help about a consequence of the setting that the field's own
+ * hover tooltip does not cover. Pass as the `label` of a FieldRow or RadioField.
+ */
+export function LabelWithInfo({ label, info }: { label: string; info: string }) {
+  return (
+    <span className="inline-flex items-center">
+      {label}
+      <span className="ml-1 inline-flex">
+        <InfoTooltip text={info} />
+      </span>
+      :
+    </span>
+  );
+}
+
+/**
  * RadioField — Yes/No (or Yes/No/Ask) inline radio group.
  * Extracted pattern from the many radio fields across all Settings tabs.
  */
@@ -261,7 +279,7 @@ interface RadioOption {
 }
 
 interface RadioFieldProps {
-  label: string;
+  label: React.ReactNode;
   value: string;
   onChange: (value: string) => void;
   options?: RadioOption[];

@@ -347,6 +347,12 @@ export interface ServerSettings {
   smtpTimeout?: string | number; // server returns integer (ms); UI keeps as string
   smtpFrom?: string;
   smtpSecure?: "none" | "tls" | "ssl" | number; // server returns 0/1/2; UI maps to string
+  /**
+   * Whether mail sent over STARTTLS or SSL checks that the mail server's certificate was issued
+   * for its host name (BridgeLink 26.12+). Older servers never send it, and then it must not be
+   * sent back: their serializer refuses an unknown field.
+   */
+  smtpCheckServerIdentity?: boolean;
   /** Legacy boolean — kept for round-trip; use smtpAuthType for display logic */
   smtpAuth?: boolean;
   /** "NONE" | "BASIC" | "OAUTH" — added in BridgeLink 4.x; absent on older servers */
@@ -366,11 +372,16 @@ export interface ServerSettings {
 /**
  * Subset of server settings readable by any authenticated user via
  * GET /server/publicSettings (Java's PublicServerSettings, which extends
- * ServerSettings). The login flow only needs the login-notification and
- * keystore fields; the server also returns environmentName/serverName/etc.
- * which we ignore here.
+ * ServerSettings). The login flow reads the login-notification and keystore
+ * fields; useServerInfo reads the server and environment names and the Auto
+ * Logout setting, which is why the idle timer works for users who cannot view
+ * server settings, mirrors the Java Administrator's Frame).
  */
 export interface PublicServerSettings {
+  serverName?: string;
+  environmentName?: string;
+  administratorAutoLogoutIntervalEnabled?: boolean;
+  administratorAutoLogoutIntervalField?: number; // minutes (1-60)
   loginNotificationEnabled?: boolean;
   loginNotificationMessage?: string;
   /**

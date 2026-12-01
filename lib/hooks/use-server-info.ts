@@ -3,7 +3,10 @@
 import { useState, useEffect } from "react";
 // Imported from the specific module, not the `api-client` barrel — see the note in
 // `use-charset-encodings.ts`.
-import { getServerSettings } from "@/lib/api/api-settings";
+// The public settings, readable by every logged-in user, not the full settings, which need
+// permission to view settings: the Java Administrator starts its Auto Logout timer from the
+// same call.
+import { getPublicServerSettings } from "@/lib/api/api-settings";
 
 interface ServerInfo {
   serverName?: string;
@@ -26,7 +29,7 @@ let _promise: Promise<ServerInfo> | null = null;
 function load(): Promise<ServerInfo> {
   if (_cache) return Promise.resolve(_cache);
   if (_promise) return _promise;
-  _promise = getServerSettings()
+  _promise = getPublicServerSettings()
     .then((s) => {
       _cache = {
         serverName: s.serverName,

@@ -669,6 +669,13 @@ export interface TestEmailProperties {
   oAuthScope: string;
   toAddress: string;
   fromAddress: string;
+  /**
+   * The unsaved mail server name check checkbox ("true"/"false"). Not in the Java client; sent
+   * only to a server that has the setting, which otherwise tests with the stored value. Omit
+   * the key rather than setting it to undefined: sendTestEmail would send it as an empty
+   * property, which the server reads as off.
+   */
+  checkServerIdentity?: string;
 }
 
 /**

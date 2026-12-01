@@ -58,7 +58,7 @@ import { useCompactMode } from "@/lib/hooks/use-compact-mode";
 import { SecretInput } from "@/components/ui/secret-input";
 import { FormCheckbox } from "@/components/ui/form-checkbox";
 import { Skeleton } from "@/components/ui/skeleton";
-import { SettingsSection, FieldRow, RadioField } from "./settings-section";
+import { SettingsSection, FieldRow, RadioField, LabelWithInfo } from "./settings-section";
 import { SettingsTabScroll } from "./settings-tab-scroll";
 import { ColorPickerButton } from "./color-picker-button";
 import { tagColorToHex, hexToXStreamColor } from "@/components/tag-chip";
@@ -86,7 +86,8 @@ const AUTH_TYPE_OPTIONS = [
  * source's typos corrected). Radio groups that have one Java tooltip per option are
  * collapsed into a single description on the WebUI's combined control. The OAuth Client
  * ID/Secret/Token URL/Scope fields keep their existing inline help icons left
- * them as-is).
+ * them as-is). The checkServerIdentity entry is WebAdmin-only and has no Java
+ * counterpart: the Swing client has no control for that setting.
  */
 const TIP = {
   environmentName:
@@ -95,8 +96,12 @@ const TIP = {
     "The server name which will appear in the Administrator title, taskbar/dock and desktop shortcut. This setting applies for all users on this server.",
   browserThemeColor:
     "The default Administrator background color this server should use. Users can override this with their own custom background color.",
-  autoLogoutEnable: "Toggles automatically logging out the user due to inactivity.",
-  autoLogoutInterval: "Interval in minutes to automatically logout the user due to inactivity.",
+  autoLogoutEnable: "Log users out automatically after a period of inactivity.",
+  autoLogoutInterval: "Minutes of inactivity before a user is logged out automatically.",
+  // What Auto Logout cannot do, behind the info icon on Enable Auto Logout. It
+  // names no file, per the UI guidelines.
+  autoLogoutLimits:
+    "Auto logout works only while WebAdmin is open in a browser window. Every session also ends after the server's own session timeout, which is set on the server.",
   clearGlobalMap: "Toggles clearing the global map when redeploying all channels.",
   queueBufferSize: "The default source/destination queue buffer size to use for new channels.",
   channelStopGracePeriod:
@@ -108,6 +113,10 @@ const TIP = {
   smtpTimeout: "SMTP socket connection timeout in milliseconds used for global SMTP settings.",
   smtpFrom: 'Default "from" email address used for global SMTP settings.',
   secureConnection: "Toggles STARTTLS and SSL connections for global SMTP settings.",
+  // One setting for the whole server: SMTP Sender destinations pick their own Encryption, so
+  // the check reaches them even while Secure Connection here is None QA)
+  checkServerIdentity:
+    "Checks the mail server's certificate against its host name for all email sent over STARTTLS or SSL, including SMTP Sender destinations even when Secure Connection is None. Turning this off lets someone in the network path pretend to be the mail server.",
   requireAuthentication:
     "Authentication type for global SMTP settings: None, Basic (username/password), or OAuth 2.0 Client Credentials.",
   smtpUsername: "Username for global SMTP settings.",
@@ -429,8 +438,14 @@ export function ServerTab({ onDirty, saveRef, actionsRef, onActionsChanged }: Se
         oAuthScope: settings.smtpOAuthScope ?? "",
         toAddress: testEmailTo.trim(),
         fromAddress: settings.smtpFrom ?? "",
+        // Only to a server that has the setting; it tests the unsaved checkbox, not the stored value
+        ...(settings.smtpCheckServerIdentity !== undefined && {
+          checkServerIdentity: String(settings.smtpCheckServerIdentity),
+        }),
       });
-      toast.success(resp?.message ?? "Test email sent");
+      // The server answers a refused send with HTTP 200 and type FAILURE, so only SUCCESS is a success
+      if (resp?.type === "SUCCESS") toast.success(resp.message || "Test email sent.");
+      else toast.error(resp?.message || "Failed to send test email.");
     } catch (e) {
       toast.error(e instanceof Error ? e.message : "Failed to send test email");
     } finally {
@@ -689,7 +704,7 @@ export function ServerTab({ onDirty, saveRef, actionsRef, onActionsChanged }: Se
             />
           </FieldRow>
           <RadioField
-            label="Enable Auto Logout:"
+            label={<LabelWithInfo label="Enable Auto Logout" info={TIP.autoLogoutLimits} />}
             name="autoLogout"
             value={String(settings.administratorAutoLogoutIntervalEnabled ?? false)}
             onChange={(v) => set("administratorAutoLogoutIntervalEnabled", v === "true")}
@@ -856,6 +871,19 @@ export function ServerTab({ onDirty, saveRef, actionsRef, onActionsChanged }: Se
             options={SECURE_OPTIONS}
             tooltip={TIP.secureConnection}
           />
+          {/* Hidden on a server too old to have the setting, which must never be sent the field.
+              Never dimmed by Secure Connection: it also governs SMTP Sender destinations, which
+              encrypt on their own setting, so None here does not make it irrelevant. */}
+          {settings.smtpCheckServerIdentity !== undefined && (
+            <FieldRow label="" tooltip={TIP.checkServerIdentity}>
+              <FormCheckbox
+                label="Verify the mail server's host name"
+                checked={settings.smtpCheckServerIdentity}
+                onChange={(checked) => set("smtpCheckServerIdentity", checked)}
+                density={viewDensity}
+              />
+            </FieldRow>
+          )}
           <RadioField
             label="Require Authentication:"
             name="smtpAuthType"

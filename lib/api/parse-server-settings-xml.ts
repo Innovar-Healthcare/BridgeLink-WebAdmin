@@ -121,6 +121,8 @@ export function parseServerSettingsFromXml(xml: string): ServerSettings {
   if (clearGlobalMap !== undefined) s.clearGlobalMap = clearGlobalMap;
   const smtpAuth = childBool(root, "smtpAuth");
   if (smtpAuth !== undefined) s.smtpAuth = smtpAuth;
+  const smtpCheckServerIdentity = childBool(root, "smtpCheckServerIdentity");
+  if (smtpCheckServerIdentity !== undefined) s.smtpCheckServerIdentity = smtpCheckServerIdentity;
   const loginNotificationEnabled = childBool(root, "loginNotificationEnabled");
   if (loginNotificationEnabled !== undefined) s.loginNotificationEnabled = loginNotificationEnabled;
   const autoLogoutEnabled = childBool(root, "administratorAutoLogoutIntervalEnabled");

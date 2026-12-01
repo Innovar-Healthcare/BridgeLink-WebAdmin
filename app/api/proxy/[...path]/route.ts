@@ -118,7 +118,7 @@ function evictExcessSessions(
   }
 }
 
-async function handler(req: NextRequest, { params }: { params: Promise<{ path: string[] }> }) {
+async function proxyRequest(req: NextRequest, { params }: { params: Promise<{ path: string[] }> }) {
   const { path } = await params;
 
   // SSRF gate: only proxy to an allowlisted BridgeLink server.
@@ -189,6 +189,26 @@ async function handler(req: NextRequest, { params }: { params: Promise<{ path: s
     body = await req.arrayBuffer();
   }
 
+  const cookieAttrs: CookieAttrs = {
+    httpOnly: true,
+    sameSite: "lax",
+    path: "/",
+    secure: resolveCookieSecure(req),
+  };
+
+  // The ordinary logout and Auto Logout's inactivity logout.
+  const isLogoutPath = pathStr === "users/_logout" || pathStr === "users/_inactivityLogout";
+  // A logout this browser's own WebAdmin sent: a POST carrying this server's
+  // session cookie. Only that one removes the login whatever the server answers.
+  // A cross-site page can make the browser send a GET with the cookie (SameSite
+  // Lax) or a POST without it, and neither must log the user out.
+  const isOwnLogout = isLogoutPath && req.method === "POST" && upstreamSession !== "";
+  // Clear only the current server's cookies — other tabs' sessions are unaffected.
+  const expireSessionCookies = (r: NextResponse) => {
+    r.cookies.set(sessionCookieName(hash), "", { ...cookieAttrs, maxAge: 0 });
+    r.cookies.set(urlCookieName(hash), "", { ...cookieAttrs, maxAge: 0 });
+  };
+
   let upstreamRes: Response;
   try {
     upstreamRes = await fetchBridgeLink(upstreamUrl, {
@@ -199,7 +219,12 @@ async function handler(req: NextRequest, { params }: { params: Promise<{ path: s
   } catch (err) {
     // Log detail server-side only — returning it would aid SSRF port probing.
     logServerError("proxy", `Upstream fetch failed for ${pathStr}`, err);
-    return NextResponse.json({ error: "Failed to reach BridgeLink server" }, { status: 502 });
+    const failed = NextResponse.json(
+      { error: "Failed to reach BridgeLink server" },
+      { status: 502 }
+    );
+    if (isOwnLogout) expireSessionCookies(failed);
+    return failed;
   }
 
   // Dev-only runtime-plugin fixture mode: merge fixture extensions
@@ -258,39 +283,45 @@ async function handler(req: NextRequest, { params }: { params: Promise<{ path: s
     });
   }
 
-  const cookieAttrs: CookieAttrs = {
-    httpOnly: true,
-    sameSite: "lax",
-    path: "/",
-    secure: resolveCookieSecure(req),
-  };
+  // A logout removes this server's login from the browser whatever the server
+  // answered: a 5xx or a refused logout used to leave the cookie in
+  // place, so the next new tab resumed the session. Any other request to a logout
+  // path still needs a 2xx, as before.
+  const isSuccess = upstreamRes.status >= 200 && upstreamRes.status < 300;
+  if (isLogoutPath) {
+    if (isOwnLogout || isSuccess) expireSessionCookies(res);
+  } else if (isSuccess) {
+    // Only update managed cookies on successful (2xx) responses.
+    // BridgeLink returns a fresh JSESSIONID on every 401; forwarding those to
+    // the browser would overwrite the authenticated session obtained at login.
+    const rawSetCookies: string[] = [];
+    upstreamRes.headers.forEach((value, key) => {
+      if (key.toLowerCase() === "set-cookie") rawSetCookies.push(value);
+    });
 
-  // Only update managed cookies on successful (2xx) responses.
-  // BridgeLink returns a fresh JSESSIONID on every 401; forwarding those to
-  // the browser would overwrite the authenticated session obtained at login.
-  if (upstreamRes.status >= 200 && upstreamRes.status < 300) {
-    if (pathStr === "users/_logout") {
-      // Clear only the current server's cookies — other tabs' sessions are unaffected.
-      res.cookies.set(sessionCookieName(hash), "", { ...cookieAttrs, maxAge: 0 });
-      res.cookies.set(urlCookieName(hash), "", { ...cookieAttrs, maxAge: 0 });
-    } else {
-      const rawSetCookies: string[] = [];
-      upstreamRes.headers.forEach((value, key) => {
-        if (key.toLowerCase() === "set-cookie") rawSetCookies.push(value);
-      });
-
-      for (const value of rawSetCookies) {
-        const match = /JSESSIONID=([^;]+)/i.exec(value);
-        if (match) {
-          res.cookies.set(sessionCookieName(hash), match[1], cookieAttrs);
-          // URL sentinel lets us enumerate sessions for eviction.
-          res.cookies.set(urlCookieName(hash), serverUrl, cookieAttrs);
-          evictExcessSessions(req, res, hash, cookieAttrs);
-        }
+    for (const value of rawSetCookies) {
+      const match = /JSESSIONID=([^;]+)/i.exec(value);
+      if (match) {
+        res.cookies.set(sessionCookieName(hash), match[1], cookieAttrs);
+        // URL sentinel lets us enumerate sessions for eviction.
+        res.cookies.set(urlCookieName(hash), serverUrl, cookieAttrs);
+        evictExcessSessions(req, res, hash, cookieAttrs);
       }
     }
   }
 
+  return res;
+}
+
+// Every proxied reply is per-session authenticated data that can carry PHI
+// (message content, attachments, DICOM), so no browser or intermediate cache may
+// store it. Set here rather than in each branch of proxyRequest so
+// that no early return, present or future, can miss it; this also overrides any
+// caching header the upstream server sent.
+async function handler(req: NextRequest, ctx: { params: Promise<{ path: string[] }> }) {
+  const res = await proxyRequest(req, ctx);
+  res.headers.set("Cache-Control", "no-store");
+  res.headers.set("Pragma", "no-cache");
   return res;
 }
 

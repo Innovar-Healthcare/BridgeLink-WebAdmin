@@ -17,6 +17,7 @@ import {
 } from "@/lib/auth";
 import { getServerVersion } from "@/lib/api/api-auth";
 import { hasPendingPasswordChange } from "@/lib/pending-password-change";
+import { isIdleExpired } from "@/lib/idle-session";
 import { evaluateServerCompatibility, type CompatResult } from "@/lib/version-compat";
 import { CompatibilityBanner } from "@/components/compatibility-banner";
 import { Button } from "@/components/ui/button";
@@ -32,7 +33,7 @@ import { GlobalDrawer } from "@/components/global-drawer";
 import { NavigationProgress } from "@/components/navigation-progress";
 import { NavigatingRouterProvider } from "@/lib/hooks/use-navigating-router";
 import { TooltipProvider } from "@/components/ui/tooltip";
-import { useIdleLogout } from "@/lib/hooks/use-idle-logout";
+import { endIdleSession, useIdleLogout } from "@/lib/hooks/use-idle-logout";
 import { useBackgroundColor } from "@/lib/hooks/use-background-color";
 import { useColorPlacement } from "@/lib/hooks/use-color-placement";
 import { useUpdateCheck } from "@/lib/hooks/use-update-check";
@@ -47,9 +48,18 @@ import type { WhoamiResponse } from "@/app/api/auth/whoami/route";
 //   redirecting — no valid session, navigation to /login in flight
 type Rehydration = "pending" | "rehydrated" | "redirecting";
 
+/**
+ * Runs the Auto Logout timer. Rendered only inside the signed-in tree, so the timer starts
+ * once a session exists and its settings read always carries the right server; mounted at
+ * the top of the layout it would read before a new tab has resumed its session.
+ */
+function IdleLogoutTimer() {
+  useIdleLogout();
+  return null;
+}
+
 export default function AppLayout({ children }: { children: React.ReactNode }) {
   const router = useRouter();
-  useIdleLogout();
   const bgColor = useBackgroundColor();
   const { colorPlacement } = useColorPlacement();
   const mounted = useMounted();
@@ -73,6 +83,13 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
   // it in a lazy useState initializer instead would make the first client
   // render disagree with the server and trigger a hydration mismatch.
   const [rehydration, setRehydration] = useState<Rehydration>("pending");
+
+  // Auto Logout's page-load check for a tab that already has a session (a reload,
+  // or a tab the browser restored): "passed" once this load found the session
+  // inside its interval. Children wait for it, so an expired session
+  // never shows a page. A new tab's check runs before its resume instead, and
+  // `rehydration` carries the outcome.
+  const [idleCheck, setIdleCheck] = useState<"pending" | "passed">("pending");
 
   // Runtime plugin manifests: true once loadRuntimePlugins() has
   // settled (success or fail-soft). Gates children alongside authReady so
@@ -98,8 +115,8 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
     // Client-only auth bootstrap. Runs once we've mounted.
     if (!mounted) return;
     // Common case (reload / existing tab): sessionStorage already has a
-    // session. `authReady` picks this up directly — nothing left to do beyond
-    // the pending-password-change check.
+    // session. `authReady` picks this up once the pending-password-change and
+    // Auto Logout checks below have passed.
     const existing = getSession();
     if (existing) {
       // Owes a password change — send it back to /login. Only the
@@ -108,8 +125,25 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
       // doesn't setState and cascade a render.
       if (hasPendingPasswordChange(existing.serverUrl, existing.username)) {
         router.replace("/login");
+        return;
       }
-      return;
+      // Auto Logout: a session left idle past its interval in every
+      // tab ends here, before any page renders or calls the server. Unlike the
+      // password check, the outcome is held in state rather than derived each
+      // render: it is this load's answer, and a session that expires later while
+      // in use is the timer's to end, so re-deriving it would unmount the page
+      // (and the timer with it) before the timer could log out.
+      let cancelledCheck = false;
+      (async () => {
+        if (isIdleExpired(existing.serverUrl)) {
+          await endIdleSession(router, existing.serverUrl);
+          return;
+        }
+        if (!cancelledCheck) setIdleCheck("passed");
+      })();
+      return () => {
+        cancelledCheck = true;
+      };
     }
 
     // sessionStorage is empty — try to rehydrate from the per-server HttpOnly
@@ -120,6 +154,13 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
     (async () => {
       try {
         const lastServer = localStorage.getItem("bl_last_server");
+        // Auto Logout: check the shared record before the resume,
+        // since whoami itself counts as activity on the server's own session.
+        if (lastServer && isIdleExpired(lastServer)) {
+          await endIdleSession(router, lastServer);
+          if (!cancelled) setRehydration("redirecting");
+          return;
+        }
         const whoamiHeaders: Record<string, string> = {};
         if (lastServer) whoamiHeaders["x-bl-server"] = lastServer;
         const res = await fetch("/api/auth/whoami", { headers: whoamiHeaders });
@@ -162,8 +203,11 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
   // The server and first client render (mounted === false) both produce the
   // skeleton, so hydration matches. Once mounted, an existing session (the
   // common reload case) or a successful cookie rehydration unlocks the layout.
+  // The existing-session path also waits for this load's Auto Logout check.
   const authReady =
-    mounted && !owesPasswordChange && (isAuthenticated() || rehydration === "rehydrated");
+    mounted &&
+    !owesPasswordChange &&
+    ((isAuthenticated() && idleCheck === "passed") || rehydration === "rehydrated");
 
   // Background: fill in session metadata (serverVersion, userId) that the
   // login page skipped for faster navigation to the dashboard.
@@ -299,6 +343,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
     <NavigatingRouterProvider>
       <NavigationGuardProvider>
         <TooltipProvider>
+          <IdleLogoutTimer />
           <NavigationProgress />
           <div className="flex flex-col h-screen overflow-hidden bg-gray-50 dark:bg-gray-950">
             {bgColor && colorPlacement === "top-strip" && (

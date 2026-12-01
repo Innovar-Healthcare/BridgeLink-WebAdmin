@@ -198,3 +198,18 @@ export async function loginWithMfaData(
 export async function logout() {
   return request<void>("/users/_logout", { method: "POST" });
 }
+
+/**
+ * POST /users/_inactivityLogout — the logout Auto Logout sends, which the server records in
+ * the audit log as "Logged out due to inactivity". Mirrors the Java Administrator's own idle
+ * logout.
+ *
+ * Pass `serverUrl` when the tab has no session yet (the app shell's new-tab check), since
+ * request() otherwise takes the server from the session.
+ */
+export async function inactivityLogout(serverUrl?: string) {
+  return request<void>("/users/_inactivityLogout", {
+    method: "POST",
+    ...(serverUrl ? { headers: { "x-bl-server": serverUrl } } : {}),
+  });
+}

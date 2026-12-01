@@ -6,6 +6,7 @@ import { logWarn } from "@/lib/dev-logger";
 import { clearInstalledPluginsCache } from "@/lib/installed-plugins";
 import { clearVersionHistoryEnabledCache } from "@/lib/version-history";
 import { clearPluginLicensesCache } from "@/lib/plugin-license";
+import { startFreshSession } from "@/lib/idle-session";
 
 const SESSION_KEY = "bl_session";
 
@@ -23,9 +24,16 @@ export interface SessionInfo {
   userId?: number;
 }
 
+/**
+ * Save the session, and start a fresh Auto Logout activity time for its server.
+ * Every way into a session comes through here (the login page, a new tab resuming from the
+ * login cookie, the single sign-on callback), so logging in again after an automatic logout
+ * never finds the old, expired time and logs straight back out.
+ */
 export function saveSession(info: SessionInfo) {
   if (typeof window === "undefined") return;
   sessionStorage.setItem(SESSION_KEY, JSON.stringify(info));
+  startFreshSession(info.serverUrl);
 }
 
 export function getSession(): SessionInfo | null {
@@ -48,10 +56,16 @@ export function clearSession() {
   clearPluginLicensesCache();
 }
 
+/**
+ * Patch the saved session. Written directly rather than through saveSession: a background
+ * patch (the server version, a rename) is not activity, so it must not reset the Auto
+ * Logout clock.
+ */
 export function updateSession(patch: Partial<SessionInfo>) {
+  if (typeof window === "undefined") return;
   const current = getSession();
   if (!current) return;
-  saveSession({ ...current, ...patch });
+  sessionStorage.setItem(SESSION_KEY, JSON.stringify({ ...current, ...patch }));
 }
 
 export function isAuthenticated(): boolean {

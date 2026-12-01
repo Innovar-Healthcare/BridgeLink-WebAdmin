@@ -13,14 +13,16 @@ For hardware, OS, browser, and network requirements, see
 
 None. **Node.js is downloaded automatically on first launch** if it is not already installed.
 
-The start scripts (`start-https.sh` / `start-https.bat`) check for Node.js 22 (22.23.4 or
+The start scripts (`start-https.sh` / `start-https.bat`) check for Node.js 22 (22.23.5 or
 later) and, if it is missing, older, or another major version, download the official binary
-from nodejs.org into a local `.node/` folder next to the script. An internet connection is
-required only on that run; subsequent launches are fully offline. A WebAdmin upgrade that raises
-the minimum version downloads once more.
+from nodejs.org into a local `.node/` folder next to the script. Before installing it, they
+check the download against the SHA-256 checksum nodejs.org publishes for that release
+(`SHASUMS256.txt`), and stop without installing anything if it does not match or the checksum
+cannot be fetched. An internet connection is required only on that run; subsequent launches
+are fully offline. A WebAdmin upgrade that raises the minimum version downloads once more.
 
 If you prefer to install Node.js yourself before running the app, download the LTS installer
-from [nodejs.org](https://nodejs.org) and select the latest **Node.js 22.x** (22.23.4 or
+from [nodejs.org](https://nodejs.org) and select the latest **Node.js 22.x** (22.23.5 or
 later). The scripts will detect it and skip the automatic download.
 
 ---
@@ -146,7 +148,8 @@ Double-click **`start-https.bat`** in Explorer, or run it from any terminal
 
 The script will:
 
-1. Download Node.js 22 automatically if it is not installed or is older than 22.23.4 (one-time,
+1. Download Node.js 22 automatically if it is not installed or is older than 22.23.5, and check
+   the download against the checksum nodejs.org publishes before installing it (one-time,
    requires internet)
 2. Use a `.\certs\server.crt` + `.\certs\server.key` pair if you dropped one there; otherwise
    generate a self-signed certificate into `%LOCALAPPDATA%\BridgeLink\certs` (one-time, no
@@ -288,13 +291,32 @@ let the reverse proxy handle TLS.
 
 ### `node: command not found` / download fails on first run
 
-The start script could not find Node.js 22 (22.23.4 or later) and the automatic download failed
+The start script could not find Node.js 22 (22.23.5 or later) and the automatic download failed
 (no internet access, firewall, or proxy blocking nodejs.org). To resolve:
 
-1. Download the Node.js 22 LTS installer (22.23.4 or later) manually from
+1. Download the Node.js 22 LTS installer (22.23.5 or later) manually from
    [nodejs.org](https://nodejs.org) on a machine with internet access.
 2. Install it on the target machine and re-open the terminal.
 3. Re-run the start script — it will detect the installed version and skip the download.
+
+### `Node.js download integrity check failed`
+
+The start script downloaded Node.js but did not install it, because the download could not be
+checked against the checksum nodejs.org publishes, or did not match it. The download has been
+deleted and nothing was installed. The message says which:
+
+- **`expected ..., got ...`**: the downloaded file is not the one nodejs.org published. It was
+  usually cut off or corrupted on the way, and occasionally altered by a proxy. Re-run the start
+  script to download it again.
+- **`could not fetch SHASUMS256.txt`** or **`has no entry for ...`**: the checksum list could
+  not be read. A proxy or content filter that lets the Node.js archive through but blocks or
+  replaces the `SHASUMS256.txt` file in the same folder on nodejs.org causes this; allow that
+  file and re-run.
+- **`neither sha256sum nor shasum found`** (Linux and macOS): the machine has no tool to compute
+  the checksum. Install `sha256sum` (in the `coreutils` package) or `shasum` (in Perl), and re-run.
+
+If the error keeps coming back, install Node.js 22 (22.23.5 or later) yourself, as the section
+above describes; the start script then skips the download.
 
 ### Login fails immediately with a network error
 

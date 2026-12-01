@@ -1,5 +1,38 @@
 # Release Notes
 
+## 26.12.0 (December 2026)
+
+**Before you upgrade,** read [Upgrade notes for 26.12.0](#upgrade-notes-for-26120) if you
+install on Linux or macOS with your own Node.js, or run the tarball or zip on an offline
+machine.
+
+---
+
+### Security
+
+- **Node.js 22.23.5,** which fixes the Node.js security advisories of November 2026. The
+  Windows installer installs 22.23.5, the Docker image is built on it, and the tarball and
+  zip start scripts download it when the Node.js they find is older.
+
+---
+
+### Upgrade notes for 26.12.0
+
+- **Linux and macOS: Node.js 22.23.5 or later is required.** `install.sh` stops on an
+  older Node.js 22, before it changes anything, and prints the command to upgrade it.
+  Your current install keeps running. Upgrade your system Node.js, then run the installer
+  again.
+- **Tarball and zip installs.** The start scripts download Node.js 22.23.5 once if the
+  Node.js they find is older or a different major version. On a machine without internet
+  access, install Node.js 22.23.5 or a later 22.x by hand first.
+- **Docker.** Pull the `26.12.0` image. Images already published keep the old Node.js.
+
+### Compatibility
+
+- **Node.js:** 22.23.5 or a later 22.x for the tarball and zip installs.
+
+---
+
 ## 26.9.1 (October 28, 2026)
 
 This is a security patch. It moves the Web Administrator to Node.js 22.23.4, which
