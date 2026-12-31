@@ -8,17 +8,29 @@ Docker images. For hardware, OS, and browser requirements, see
 
 ## Images
 
-The image is published to Docker Hub as `innovarhealthcare/bridgelink-webadmin`.
+Where the image is published depends on the release:
 
-It is published with several tags pointing at the same image digest, so you can
-pin to whichever level of stability you want:
+| Release                                                              | Where to pull it from                                                 |
+| -------------------------------------------------------------------- | --------------------------------------------------------------------- |
+| Private: from 26.12, the summer (`.6`) and winter (`.12`) releases   | Innovar's private registry, with the registry login we issue you      |
+| Public: the spring (`.3`) and autumn (`.9`) releases, and up to 26.9 | Docker Hub, as `innovarhealthcare/bridgelink-webadmin`, with no login |
 
-| Tag            | Example        | Use for                                                    |
-| -------------- | -------------- | ---------------------------------------------------------- |
-| `:latest`      | `:latest`      | "Give me whatever's current"                               |
-| `:<version>`   | `:26.12.0`     | Pin to a specific release (recommended for production)     |
-| `:YYYYMMDD`    | `:20260511`    | Pin to a specific day's build (reproducibility / rollback) |
-| `:sha-<short>` | `:sha-b6a7884` | Pin to an exact commit                                     |
+**For a private release such as 26.12.0**, sign in to the
+[customer portal](https://portal.innovarhealthcare.com). **Container images** shows the registry
+host and the published tags, and **Registry access** in the docs explains how to log in. Then put
+the registry host in front of the image name, and use the version tag instead of `:latest`, in every
+command and compose file in this guide:
+
+```bash
+docker pull <registry-host>/innovarhealthcare/bridgelink-webadmin:26.12.0
+```
+
+Docker Hub's `:latest` is the newest **public** release, so it does not give you 26.12.
+
+| Tag          | Example    | Use for                                                |
+| ------------ | ---------- | ------------------------------------------------------ |
+| `:<version>` | `:26.12.0` | Pin to a specific release (recommended for production) |
+| `:latest`    | `:latest`  | The newest release in that registry                    |
 
 **Platforms:** `linux/amd64`, `linux/arm64` (built natively on each platform)
 
